@@ -1,4 +1,4 @@
-import { List } from '@mui/material';
+import { List, TablePagination } from '@mui/material';
 import Paper from '@mui/material/Paper';
 import React from 'react';
 import { Trans, useTranslation } from 'react-i18next';
@@ -19,9 +19,21 @@ export default function ApplicationList() {
   const [applications, setApplications] = React.useState(
     applicationsStore().getCachedApplications ? applicationsStore().getCachedApplications() : []
   );
+  const [totalCount, setTotalCount] = React.useState(
+    applicationsStore().getCachedApplicationsTotalCount
+      ? applicationsStore().getCachedApplicationsTotalCount()
+      : 0
+  );
+  const [queryParams, setQueryParams] = React.useState(
+    applicationsStore().getApplicationsQueryParams
+      ? applicationsStore().getApplicationsQueryParams()
+      : { page: 0, perPage: 10 }
+  );
 
   const onChange = React.useCallback(() => {
     setApplications(applicationsStore().getCachedApplications());
+    setTotalCount(applicationsStore().getCachedApplicationsTotalCount());
+    setQueryParams(applicationsStore().getApplicationsQueryParams());
   }, []);
 
   React.useEffect(() => {
@@ -29,6 +41,8 @@ export default function ApplicationList() {
     const currentApplications = applicationsStore().getCachedApplications();
     if (currentApplications) {
       setApplications(currentApplications);
+      setTotalCount(applicationsStore().getCachedApplicationsTotalCount());
+      setQueryParams(applicationsStore().getApplicationsQueryParams());
     }
 
     // Set up listener for future changes
@@ -40,7 +54,16 @@ export default function ApplicationList() {
     };
   }, [onChange]);
 
-  return <ApplicationListPure applications={applications} loading={applications === null} />;
+  return (
+    <ApplicationListPure
+      applications={applications}
+      loading={applications === null}
+      totalCount={totalCount}
+      page={queryParams.page}
+      perPage={queryParams.perPage}
+      onPageChange={page => applicationsStore().setApplicationsPage(page)}
+    />
+  );
 }
 
 export interface ApplicationListPureProps {
@@ -48,6 +71,14 @@ export interface ApplicationListPureProps {
   applications: null | Application[];
   /** If we are waiting for applications to load. */
   loading?: boolean;
+  /** Total number of applications reported by the API. */
+  totalCount?: number;
+  /** Current page (0-based). */
+  page?: number;
+  /** Page size. */
+  perPage?: number;
+  /** Called when the user changes page. */
+  onPageChange?: (page: number) => void;
   /** If the edit screen is open for editId */
   editOpen?: boolean;
   /** The id to show for editing. */
@@ -61,6 +92,9 @@ export function ApplicationListPure(props: ApplicationListPureProps) {
   const [editOpen, setEditOpen] = React.useState(!!props.editOpen);
   const [editId, setEditId] = React.useState<null | string>(props.editId ? props.editId : null);
   const [searchTerm] = React.useState(props.defaultSearchTerm);
+  const totalCount = props.totalCount ?? props.applications?.length ?? 0;
+  const page = props.page ?? 0;
+  const perPage = props.perPage ?? 10;
 
   function closeUpdateAppModal() {
     setEditOpen(false);
@@ -133,6 +167,24 @@ export function ApplicationListPure(props: ApplicationListPureProps) {
         >
           {entries}
         </List>
+        {!props.loading && !searchTerm && totalCount > 0 && (
+          <TablePagination
+            rowsPerPageOptions={[]}
+            component="div"
+            count={totalCount}
+            rowsPerPage={perPage}
+            page={page}
+            backIconButtonProps={{
+              'aria-label': t('frequent|previous_page'),
+            }}
+            nextIconButtonProps={{
+              'aria-label': t('frequent|next_page'),
+            }}
+            onPageChange={(_event, newPage) => {
+              props.onPageChange?.(newPage);
+            }}
+          />
+        )}
         {appToUpdate && (
           <ApplicationEdit data={appToUpdate} show={editOpen} onHide={closeUpdateAppModal} />
         )}

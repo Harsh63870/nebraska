@@ -30,8 +30,26 @@ function isNotNullUndefinedOrEmptyString(val: any) {
 }
 
 export default class API {
-  static getApplications(): Promise<WithCount<{ applications: Application[] }>> {
-    return API.getJSON(`${BASE_URL}/apps`);
+  static getApplications(
+    queryOptions?: {
+      page?: number;
+      perpage?: number;
+    }
+  ): Promise<WithCount<{ applications: Application[] }>> {
+    const params = new URLSearchParams();
+
+    if (queryOptions) {
+      Object.keys(queryOptions).forEach(key => {
+        const value = queryOptions[key as keyof typeof queryOptions];
+        if (isNotNullUndefinedOrEmptyString(value)) {
+          params.append(key, String(value));
+        }
+      });
+    }
+
+    const queryStr = params.toString();
+    const url = `${BASE_URL}/apps${queryStr ? '?' + queryStr : ''}`;
+    return API.getJSON(url);
   }
 
   static getApplication(applicationID: string): Promise<Application> {

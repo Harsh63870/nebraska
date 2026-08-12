@@ -7,15 +7,20 @@ import { setUser } from './redux/features/user';
 import store from './redux/store';
 
 type PackageQueryParams = { page: number; perPage: number };
+type ApplicationsQueryParams = { page: number; perPage: number };
 
 class ApplicationsStore extends Store {
   applications: Application[];
+  applicationsTotalCount: number;
+  applicationsQueryParams: ApplicationsQueryParams;
   packageQueryParams: PackageQueryParams;
   interval: null | number;
   constructor() {
     super();
     this.applications = [];
+    this.applicationsTotalCount = 0;
     this.interval = null;
+    this.applicationsQueryParams = { page: 0, perPage: 10 };
     this.packageQueryParams = { page: 0, perPage: 10 };
   }
 
@@ -34,6 +39,19 @@ class ApplicationsStore extends Store {
     return this.applications;
   }
 
+  getCachedApplicationsTotalCount() {
+    return this.applicationsTotalCount;
+  }
+
+  getApplicationsQueryParams() {
+    return this.applicationsQueryParams;
+  }
+
+  setApplicationsPage(page: number) {
+    this.applicationsQueryParams.page = page;
+    this.getApplications();
+  }
+
   getCachedApplication(applicationID: string) {
     const app = _.findWhere(this.applications, { id: applicationID });
     if (!app) {
@@ -50,15 +68,23 @@ class ApplicationsStore extends Store {
       }, 60 * 1000);
     }
 
-    API.getApplications()
+    const appsQueryParams = {
+      perpage: this.applicationsQueryParams.perPage,
+      // API pages are 1-based; UI TablePagination is 0-based (same as packages).
+      page: this.applicationsQueryParams.page + 1,
+    };
+
+    API.getApplications(appsQueryParams)
       .then(response => {
-        this.applications = response.applications;
+        this.applications = response.applications ?? [];
+        this.applicationsTotalCount = response.totalCount ?? response.count ?? 0;
         this.emitChange();
       })
       .catch(error => {
         switch (error.status) {
           case 404:
             this.applications = [];
+            this.applicationsTotalCount = 0;
             this.emitChange();
             break;
           case 401:
@@ -103,13 +129,10 @@ class ApplicationsStore extends Store {
     data: Pick<Application, 'name' | 'description' | 'product_id'>,
     clonedApplication: string
   ) {
-    const application = await API.createApplication(data, clonedApplication);
-    const applicationItem = application;
-    if (this.applications) {
-      this.applications.unshift(applicationItem);
-      this.applications = [...this.applications];
-      this.emitChange();
-    }
+    await API.createApplication(data, clonedApplication);
+    // Refresh so totalCount and the current page stay consistent with the API.
+    this.applicationsQueryParams.page = 0;
+    this.getApplications();
   }
 
   async updateApplication(applicationID: string, data: any) {
@@ -161,11 +184,14 @@ class ApplicationsStore extends Store {
 
   deleteApplication(applicationID: string) {
     API.deleteApplication(applicationID).then(() => {
-      this.applications = _.without(
-        this.applications as _.List<any>,
-        _.findWhere(this.applications as _.Collection<any>, { id: applicationID })
-      );
-      this.emitChange();
+      // Refresh so totalCount and pagination stay consistent with the API.
+      if (
+        this.applications.length <= 1 &&
+        this.applicationsQueryParams.page > 0
+      ) {
+        this.applicationsQueryParams.page -= 1;
+      }
+      this.getApplications();
     });
   }
 
